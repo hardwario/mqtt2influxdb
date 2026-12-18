@@ -88,6 +88,8 @@ class Mqtt2InfluxDB:
         sig_name = signal.Signals(signum).name
         logging.info("Received %s signal, shutting down...", sig_name)
         self.stop()
+        # Leave the retry loop of the CLI, which would start a new bridge
+        sys.exit(0)
 
     def stop(self) -> None:
         """Stop the bridge and clean up resources."""

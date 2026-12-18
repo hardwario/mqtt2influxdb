@@ -2,6 +2,7 @@
 
 import base64
 import json
+import signal
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
@@ -513,3 +514,18 @@ class TestTopicMatching:
 
         # Verify InfluxDB write was NOT called
         mock_influxdb.return_value.write.assert_not_called()
+
+
+class TestSignalHandler:
+    """Tests for shutdown signal handling."""
+
+    def test_signal_stops_bridge_and_exits(self, bridge, mock_influxdb, mock_mqtt):
+        """Test shutdown signal stops the bridge and exits the process."""
+        bridge._running = True
+
+        with pytest.raises(SystemExit) as exc_info:
+            bridge._signal_handler(signal.SIGTERM, None)
+
+        assert exc_info.value.code == 0
+        mock_mqtt.return_value.disconnect.assert_called_once()
+        mock_influxdb.return_value.close.assert_called_once()
