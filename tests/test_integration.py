@@ -13,6 +13,9 @@ from mqtt2influxdb.config import Config
 from mqtt2influxdb.mqtt2influxdb import Mqtt2InfluxDB
 
 
+pytestmark = pytest.mark.usefixtures("direct_writes")
+
+
 @pytest.fixture
 def mock_services():
     """Mock both MQTT and InfluxDB services."""
@@ -60,11 +63,8 @@ class TestBasicFlow:
 
         # Verify write was called
         mock_write.assert_called_once()
-        call_args = mock_write.call_args
-        point = call_args[0][0]
-
-        # Verify point structure
-        assert point._name == "temperature"
+        (line,) = mock_write.call_args[0][0]
+        assert line.startswith("temperature,sensor_id=sensor1 value=25.5")
 
     def test_json_payload_multiple_fields(self, mock_services):
         """Test processing JSON payload with multiple fields."""
@@ -396,8 +396,8 @@ class TestErrorHandling:
 
         # Raw string payload should be written
         mock_write.assert_called_once()
-        point = mock_write.call_args[0][0]
-        assert point._name == "power_state"
+        (line,) = mock_write.call_args[0][0]
+        assert line.startswith('power_state,device=device1 value="ON"')
 
     def test_missing_field_handled_gracefully(self, mock_services, caplog):
         """Test missing field is handled with warning."""

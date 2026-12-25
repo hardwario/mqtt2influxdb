@@ -15,7 +15,7 @@ A Python bridge between MQTT messaging and InfluxDB v3 time-series database. Sub
 ## Features
 
 - Subscribe to multiple MQTT topics with wildcard support (`+`, `#`)
-- Write data to InfluxDB v3 with tags and fields
+- Write data to InfluxDB v3 with tags and fields, in batches when many messages arrive
 - Support for both JSON and raw string payloads
 - JSONPath extraction from message payloads
 - Mathematical expressions for computed fields
@@ -164,6 +164,8 @@ fields:
 | `str` | String | `123` → `"123"` |
 | `bool` | Boolean | `1` → `true` |
 | `booltoint` | Boolean converted to 0/1 | `true` → `1` |
+
+InfluxDB keeps the type of the first value of a field and rejects other types. If a sensor sends both `22.5` and `22`, use `type: float`, or the bridge logs an error and the whole numbers are not stored.
 
 ### Payload Formats
 

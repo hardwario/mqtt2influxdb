@@ -3,6 +3,15 @@
 import pytest
 
 from mqtt2influxdb.config import Config
+from mqtt2influxdb.writer import PointWriter
+
+
+@pytest.fixture
+def direct_writes(monkeypatch):
+    """Write each point immediately instead of in the writer thread."""
+    monkeypatch.setattr(
+        PointWriter, "put", lambda self, bucket, line: self._write(bucket, [line])
+    )
 
 
 @pytest.fixture

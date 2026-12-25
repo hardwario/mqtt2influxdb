@@ -75,6 +75,12 @@ class TestVariableToJsonpath:
 class TestParseExpression:
     """Tests for expression parsing."""
 
+    def test_parsed_once_and_reusable(self):
+        """Test the cached expression gives a new result for new values."""
+        expr = parse_expression("= $.payload + 1")
+        assert parse_expression("= $.payload + 1") is expr
+        assert [expr.evaluate({"JSON__payload": n}) for n in (1, 5, 1)] == [2, 6, 2]
+
     def test_simple_expression(self):
         """Test simple expression."""
         expr = parse_expression("= 1 + 2")

@@ -7,7 +7,6 @@ import signal
 import sys
 from datetime import datetime, timezone
 
-import jsonpath_ng
 import paho.mqtt.client as mqtt
 import pycron
 import requests
@@ -16,7 +15,8 @@ from requests.auth import HTTPBasicAuth
 from requests.exceptions import RequestException
 
 from .config import Config, FieldConfig
-from .expr import variable_to_jsonpath
+from .expr import parse_expression, parse_jsonpath, variable_to_jsonpath
+from .writer import PointWriter
 
 # Constants
 HTTP_TIMEOUT = 10  # seconds
@@ -43,6 +43,7 @@ class Mqtt2InfluxDB:
             database=config.influxdb.bucket,
             enable_gzip=config.influxdb.enable_gzip,
         )
+        self._writer = PointWriter(self._influxdb)
 
         # Initialize MQTT client (paho-mqtt v2 API)
         self._mqtt = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
@@ -68,6 +69,7 @@ class Mqtt2InfluxDB:
 
     def run(self) -> None:
         """Start the MQTT to InfluxDB bridge."""
+        self._writer.start()
         self._running = True
 
         # Set up signal handlers for graceful shutdown
@@ -81,12 +83,16 @@ class Mqtt2InfluxDB:
             self._tls,
         )
 
-        self._mqtt.connect(
-            self._config.mqtt.host,
-            self._config.mqtt.port,
-            keepalive=60,
-        )
-        self._mqtt.loop_forever()
+        try:
+            self._mqtt.connect(
+                self._config.mqtt.host,
+                self._config.mqtt.port,
+                keepalive=60,
+            )
+            self._mqtt.loop_forever()
+        finally:
+            # After an error, the CLI in daemon mode starts a new bridge
+            self.stop()
 
     def _signal_handler(self, signum, frame) -> None:
         """Handle shutdown signals gracefully."""
@@ -105,6 +111,7 @@ class Mqtt2InfluxDB:
         self._mqtt.disconnect()
         self._mqtt.loop_stop()
         logging.info("Closing InfluxDB client...")
+        self._writer.close()
         self._influxdb.close()
         logging.info("Shutdown complete")
 
@@ -217,7 +224,7 @@ class Mqtt2InfluxDB:
         # Handle base64 decoding if configured
         if self._config.base64decode:
             try:
-                source_path = jsonpath_ng.parse(self._config.base64decode.source)
+                source_path = parse_jsonpath(self._config.base64decode.source)
                 matches = source_path.find(msg)
                 if matches:
                     data = matches[0].value
@@ -300,21 +307,16 @@ class Mqtt2InfluxDB:
 
         # Write to InfluxDB
         try:
-            bucket = point_config.bucket or self._config.influxdb.bucket
-            self._influxdb.write(point, database=bucket)
-            logging.debug("Wrote point to InfluxDB: %s", measurement)
-        except ConnectionError as e:
-            logging.error(
-                "Failed to write to InfluxDB (connection error): %s", e
-            )
-        except TimeoutError as e:
-            logging.error("Failed to write to InfluxDB (timeout): %s", e)
-        except Exception as e:
-            logging.error(
-                "Failed to write to InfluxDB: %s: %s",
-                type(e).__name__,
-                e,
-            )
+            line = point.to_line_protocol()
+        except ValueError as e:
+            logging.error("Failed to write to InfluxDB: %s: %s", type(e).__name__, e)
+        else:
+            if line:
+                bucket = point_config.bucket or self._config.influxdb.bucket
+                self._writer.put(bucket, line)
+            else:
+                # InfluxDB has no NaN and infinity
+                logging.warning("No valid values for measurement: %s", measurement)
 
         # HTTP forwarding
         if self._config.http and point_config.httpcontent:
@@ -327,15 +329,13 @@ class Mqtt2InfluxDB:
 
         # Check for expression (starts with =)
         if isinstance(spec, str) and spec.startswith("="):
-            from .expr import parse_expression
-
             try:
                 expr = parse_expression(spec)
                 variables = {}
                 for var in expr.variables():
                     if var.startswith("JSON__"):
                         json_path = variable_to_jsonpath(var)
-                        path = jsonpath_ng.parse(json_path)
+                        path = parse_jsonpath(json_path)
                         matches = path.find(msg)
                         if matches:
                             variables[var] = matches[0].value
@@ -354,7 +354,7 @@ class Mqtt2InfluxDB:
         # Check for JSONPath
         if isinstance(spec, str) and "$." in spec:
             try:
-                path = jsonpath_ng.parse(spec)
+                path = parse_jsonpath(spec)
                 matches = path.find(msg)
                 if matches:
                     return matches[0].value

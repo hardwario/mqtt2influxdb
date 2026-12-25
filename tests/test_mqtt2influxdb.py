@@ -13,6 +13,9 @@ from mqtt2influxdb.config import Config
 from mqtt2influxdb.mqtt2influxdb import Mqtt2InfluxDB
 
 
+pytestmark = pytest.mark.usefixtures("direct_writes")
+
+
 @pytest.fixture
 def mock_influxdb():
     """Mock InfluxDB client."""
@@ -509,6 +512,25 @@ class TestHttpErrors:
         assert "status 503" in caplog.text
 
 
+    @pytest.mark.parametrize(
+        "payload, log",
+        [
+            (float("nan"), "No valid values for measurement: temperature"),
+            ({"a": 1}, "Failed to write to InfluxDB: ValueError"),
+        ],
+    )
+    def test_unsupported_value_is_logged(
+        self, minimal_config, bridge, mock_influxdb, caplog, payload, log
+    ):
+        """Test a value that InfluxDB cannot store is not sent."""
+        msg = {"topic": ["test", "s1", "temperature"], "payload": payload, "qos": 0}
+
+        bridge._process_point(minimal_config.points[0], msg)
+
+        mock_influxdb.return_value.write.assert_not_called()
+        assert log in caplog.text
+
+
 class TestBase64Decode:
     """Tests for base64 decoding functionality."""
 
@@ -618,11 +640,26 @@ class TestTopicMatching:
         mock_influxdb.return_value.write.assert_not_called()
 
 
+class TestRun:
+    """Tests for running the bridge."""
+
+    def test_connection_error_releases_resources(self, bridge, mock_influxdb, mock_mqtt):
+        """Test nothing is left behind, because daemon mode starts a new bridge."""
+        mock_mqtt.return_value.connect.side_effect = ConnectionRefusedError()
+
+        with pytest.raises(ConnectionRefusedError):
+            bridge.run()
+
+        assert not bridge._writer._thread.is_alive()
+        mock_influxdb.return_value.close.assert_called_once()
+
+
 class TestSignalHandler:
     """Tests for shutdown signal handling."""
 
     def test_signal_stops_bridge_and_exits(self, bridge, mock_influxdb, mock_mqtt):
         """Test shutdown signal stops the bridge and exits the process."""
+        bridge._writer.start()
         bridge._running = True
 
         with pytest.raises(SystemExit) as exc_info:

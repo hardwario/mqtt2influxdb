@@ -1,7 +1,9 @@
 """Expression parsing utilities for mqtt2influxdb."""
 
 import re
+from functools import lru_cache
 
+import jsonpath_ng
 import py_expression_eval
 
 
@@ -20,6 +22,10 @@ JSONPATH_REGEX = re.compile(r"\$(?:\.\w+|\[\d+\])+")
 # Swaps "." and "_", so an underscore in a field name is not taken for a separator.
 # The expression parser accepts both characters in variable names.
 SWAP_SEPARATORS = str.maketrans("._", "_.")
+
+
+# Parsing is slow and the paths come from the configuration, so parse each path once
+parse_jsonpath = lru_cache(maxsize=None)(jsonpath_ng.parse)
 
 
 def jsonpath_to_variable(path: str) -> str:
@@ -59,6 +65,7 @@ def variable_to_jsonpath(var) -> str:
     return result
 
 
+@lru_cache(maxsize=None)
 def parse_expression(text: str) -> py_expression_eval.Expression:
     """Parse expression string into evaluable expression.
 
