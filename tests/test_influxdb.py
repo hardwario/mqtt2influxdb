@@ -102,6 +102,11 @@ class TestPoint:
         with pytest.raises(ValueError, match="Field v has an unsupported type"):
             to_line("m", {}, {"v": value})
 
+    def test_comment(self):
+        """Test a point that InfluxDB would skip as a comment is refused."""
+        with pytest.raises(ValueError, match="Measurement name starts with #: #m"):
+            to_line("#m", {}, {"v": 1})
+
 
 class Handler(BaseHTTPRequestHandler):
     """Saves requests and replies with the prepared response."""
