@@ -35,7 +35,9 @@ class InfluxDBClient:
     def __init__(
         self, host: str, token: str, org: str, database: str, enable_gzip: bool = False
     ) -> None:
-        self._url = f"{host}/api/v2/write"
+        # A path in the host is ignored, for example in https://example.com/:443
+        url = urllib3.util.parse_url(host)
+        self._url = f"{url.scheme}://{url.netloc}/api/v2/write"
         self._org = org
         self._database = database
         self._headers = {
