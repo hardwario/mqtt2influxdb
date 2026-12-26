@@ -19,7 +19,7 @@ pytestmark = pytest.mark.usefixtures("direct_writes")
 @pytest.fixture
 def mock_influxdb():
     """Mock InfluxDB client."""
-    with patch("mqtt2influxdb.mqtt2influxdb.InfluxDBClient3") as mock:
+    with patch("mqtt2influxdb.mqtt2influxdb.InfluxDBClient") as mock:
         yield mock
 
 

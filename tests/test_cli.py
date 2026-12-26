@@ -158,7 +158,7 @@ class TestCLIRun:
 
     def test_run_creates_bridge(self, runner, valid_config_file):
         """Test normal run creates and starts bridge."""
-        with patch("mqtt2influxdb.mqtt2influxdb.InfluxDBClient3"):
+        with patch("mqtt2influxdb.mqtt2influxdb.InfluxDBClient"):
             with patch("mqtt2influxdb.mqtt2influxdb.mqtt.Client"):
                 with patch.object(
                     __import__(
@@ -173,7 +173,7 @@ class TestCLIRun:
 
     def test_run_handles_keyboard_interrupt(self, runner, valid_config_file):
         """Test KeyboardInterrupt is handled gracefully."""
-        with patch("mqtt2influxdb.mqtt2influxdb.InfluxDBClient3"):
+        with patch("mqtt2influxdb.mqtt2influxdb.InfluxDBClient"):
             with patch("mqtt2influxdb.mqtt2influxdb.mqtt.Client"):
                 with patch.object(
                     __import__(

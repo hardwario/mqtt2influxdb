@@ -10,12 +10,12 @@ from datetime import datetime, timezone
 import paho.mqtt.client as mqtt
 import pycron
 import requests
-from influxdb_client_3 import InfluxDBClient3, Point
 from requests.auth import HTTPBasicAuth
 from requests.exceptions import RequestException
 
 from .config import Config, FieldConfig
 from .expr import parse_expression, parse_jsonpath, variable_to_jsonpath
+from .influxdb import InfluxDBClient, Point
 from .writer import PointWriter
 
 # Constants
@@ -34,9 +34,9 @@ class Mqtt2InfluxDB:
         # Initialize InfluxDB v3 client
         influxdb_host = f"{config.influxdb.host}:{config.influxdb.port}"
         if "://" not in influxdb_host:
-            # The client cannot parse "host:port" without a scheme
+            # The client needs a URL
             influxdb_host = f"http://{influxdb_host}"
-        self._influxdb = InfluxDBClient3(
+        self._influxdb = InfluxDBClient(
             host=influxdb_host,
             token=config.influxdb.token,
             org=config.influxdb.org,
