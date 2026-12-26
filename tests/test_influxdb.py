@@ -182,6 +182,20 @@ class TestInfluxDBClient:
         make_client().write(["m v=1i"])
         assert "bucket=default" in server.requests[0][0]
 
+    @pytest.mark.parametrize("path", ["/", "/:443", "/influx:443"])
+    def test_path_in_host_is_ignored(self, server, path):
+        """Test a host with a slash at the end works."""
+        host = f"http://127.0.0.1:{server.server_port}{path}"
+        client = InfluxDBClient(host, "secret", "org", "db")
+        client.write(["m v=1i"])
+        client.close()
+        assert server.requests[0][0].startswith("/api/v2/write?")
+
+    def test_invalid_host(self):
+        """Test a wrong host is found at the start and not with each write."""
+        with pytest.raises(urllib3.exceptions.LocationParseError):
+            InfluxDBClient("http://localhost:8086:8181", "secret", "org", "db")
+
     def test_gzip(self, server, make_client):
         """Test the body is compressed when enabled."""
         make_client(enable_gzip=True).write(["m v=1i 1", "m v=2i 2"])
