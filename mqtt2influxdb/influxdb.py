@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 import urllib3
 
 WRITE_TIMEOUT = 10  # seconds
+MAX_ERROR_LENGTH = 500  # characters
 
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
@@ -76,8 +77,10 @@ class InfluxDBClient:
             redirect=False,
         )
         if not 200 <= response.status < 300:
-            text = response.data.decode("utf-8", "replace").strip()
-            raise InfluxDBError(response.status, text or response.reason or "")
+            # A proxy can reply with a whole HTML page, so keep the log line short
+            text = " ".join(response.data.decode("utf-8", "replace").split())
+            message = text[:MAX_ERROR_LENGTH] or response.reason or ""
+            raise InfluxDBError(response.status, message)
 
     def close(self) -> None:
         """Close the connections."""
