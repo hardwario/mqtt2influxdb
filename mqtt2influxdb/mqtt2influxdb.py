@@ -308,6 +308,9 @@ class Mqtt2InfluxDB:
         # Write to InfluxDB
         try:
             line = point.to_line_protocol()
+            # JSON can contain a half of an emoji, which cannot be sent. Refuse it here,
+            # because it would fail the whole batch.
+            line.encode("utf-8")
         except ValueError as e:
             logging.error("Failed to write to InfluxDB: %s: %s", type(e).__name__, e)
         else:

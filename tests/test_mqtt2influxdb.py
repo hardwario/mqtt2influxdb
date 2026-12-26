@@ -517,6 +517,7 @@ class TestHttpErrors:
         [
             (float("nan"), "No valid values for measurement: temperature"),
             ({"a": 1}, "Failed to write to InfluxDB: ValueError"),
+            ("half \ud83d", "Failed to write to InfluxDB: UnicodeEncodeError"),
         ],
     )
     def test_unsupported_value_is_logged(
