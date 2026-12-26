@@ -221,6 +221,18 @@ class TestInfluxDBClient:
         assert str(error.value) == f'HTTP {status}: {{"error": "wrong type"}}'
         assert len(server.requests) == 1
 
+    def test_error_is_one_short_line(self, server, make_client):
+        """Test a page from a proxy does not fill the log."""
+        page = b"<html>\r\n<h1>Bad  Gateway</h1>\n" + b"x" * 5000
+        server.reply = (502, page, {}, 0)
+
+        with pytest.raises(InfluxDBError) as error:
+            make_client().write(["m v=1i"])
+
+        message = str(error.value)
+        assert message.startswith("HTTP 502: <html> <h1>Bad Gateway</h1> xxx")
+        assert len(message) == len("HTTP 502: ") + 500
+
     def test_redirect_is_an_error(self, server, make_client):
         """Test points are not lost silently behind a redirect."""
         server.reply = (302, b"", {"Location": "/login"}, 0)
