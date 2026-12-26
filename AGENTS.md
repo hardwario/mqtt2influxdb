@@ -24,6 +24,7 @@ Data flow: MQTT callback → `_parse_message` → `_process_point` for each matc
 | `mqtt2influxdb/config.py` | Configuration models and validation (pydantic), `${VAR}` expansion |
 | `mqtt2influxdb/mqtt2influxdb.py` | MQTT connection, message parsing, building points, HTTP forwarding, shutdown |
 | `mqtt2influxdb/expr.py` | Cached parsing of JSONPaths and expressions |
+| `mqtt2influxdb/influxdb.py` | Minimal InfluxDB client: line protocol and the HTTP request |
 | `mqtt2influxdb/writer.py` | Background thread that writes points to InfluxDB in batches |
 | `tests/` | Tests, with shared fixtures in `conftest.py` |
 | `config-template.yml` | Example configuration with every option explained |
@@ -39,7 +40,6 @@ uv sync
 uv run pytest
 uv run mqtt2influxdb -c config-tower.yml --test
 uv run --isolated --locked --python 3.10 pytest                               # oldest Python
-uv run --isolated --with influxdb3-python==0.10.0 python -m pytest            # oldest client
 ```
 
 CI runs the tests with the locked dependencies on Python 3.10 to 3.14. All versions must pass
@@ -90,9 +90,9 @@ Each of these fixed a real bug and is covered by tests:
 
 - Raise a lower bound in `pyproject.toml` only when the code needs it. Keep `uv.lock` on the
   latest releases with `uv lock --upgrade`.
-- `influxdb3-python` brings in pyarrow, which takes over 100 MB and has no wheels for small
-  devices ([#34](https://github.com/hardwario/mqtt2influxdb/issues/34)). Use only its `Point`,
-  `write()` and `close()`, so that it stays easy to replace.
+- Do not bring back `influxdb3-python`. It needs pyarrow, which takes over 100 MB and has no
+  wheels for small devices ([#34](https://github.com/hardwario/mqtt2influxdb/issues/34)).
+  `mqtt2influxdb/influxdb.py` does the writing and gives the same line protocol.
 - The project is MIT-licensed. Do not add copyleft dependencies such as GPL or AGPL.
 - Before using a library API, check its documentation for the version in `uv.lock` instead of
   relying on memory.

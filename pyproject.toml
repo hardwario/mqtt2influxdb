@@ -26,13 +26,13 @@ classifiers = [
 dependencies = [
     "pyyaml>=6.0",
     "paho-mqtt>=2.0",
-    "influxdb3-python>=0.10",
     "pydantic>=2.0",
     "jsonpath-ng>=1.6",
     "pycron>=3.0",
     "py-expression-eval>=0.3.14",
     "click>=8.1",
     "requests>=2.31",
+    "urllib3>=2.0",
 ]
 
 [project.urls]
