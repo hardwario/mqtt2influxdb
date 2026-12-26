@@ -280,7 +280,7 @@ wheels = [
 
 [[package]]
 name = "mqtt2influxdb"
-version = "2.0.7"
+version = "2.0.8"
 source = { editable = "." }
 dependencies = [
     { name = "click" },
