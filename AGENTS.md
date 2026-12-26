@@ -68,6 +68,8 @@ Each of these fixed a real bug and is covered by tests:
 - InfluxDB refuses a whole request because of one wrong point. `PointWriter` splits a refused
   batch until only the wrong points are lost. It does so only for the statuses in
   `REJECTED_STATUSES`; when the server is down, it asks once.
+- A point with text that cannot be encoded, such as `"\ud83d"` in JSON, is refused before it is
+  queued. In a batch it would fail all the other points.
 - InfluxDB 3 Core confirms a write only when it saves its log, by default once per second.
   Writing points one by one therefore limits the bridge to about one point per second.
 - SIGTERM and SIGINT write the queued points and exit with code 0, also in daemon mode.
