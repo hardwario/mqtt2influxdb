@@ -109,7 +109,7 @@ class Point:
         """Return the point as line protocol, or an empty string if it has no valid field.
 
         Raises:
-            ValueError: If a field has a type that InfluxDB does not know.
+            ValueError: If InfluxDB cannot store the measurement name or a field type.
         """
         fields = []
         for key, value in sorted(self._fields.items()):
@@ -120,6 +120,9 @@ class Point:
             return ""
 
         line = str(self._measurement).translate(_ESCAPE_MEASUREMENT)
+        if line.startswith("#"):
+            # InfluxDB would skip the line as a comment
+            raise ValueError(f"Measurement name starts with #: {line}")
         for key, value in sorted(self._tags.items()):
             if value is None:
                 continue
