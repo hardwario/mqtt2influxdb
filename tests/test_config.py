@@ -140,6 +140,46 @@ class TestInfluxDBConfig:
             )
         assert "bucket" in str(exc_info.value)
 
+    @pytest.mark.parametrize(
+        "host, expected",
+        [
+            ("localhost", "http://localhost:8086"),
+            ("localhost/", "http://localhost:8086"),
+            ("http://localhost", "http://localhost:8086"),
+            ("http://localhost/", "http://localhost:8086"),
+            ("https://example.com/", "https://example.com:8086"),
+            ("https://example.com/influx", "https://example.com:8086"),
+            ("HTTPS://example.com", "https://example.com:8086"),
+            ("192.168.1.1", "http://192.168.1.1:8086"),
+            ("influx_db", "http://influx_db:8086"),
+            ("http://[::1]/", "http://[::1]:8086"),
+            # A port in the host has priority
+            ("localhost:9999", "http://localhost:9999"),
+            ("https://example.com:443/", "https://example.com:443"),
+        ],
+    )
+    def test_url(self, host, expected):
+        """Test the configured port is used for every form of the host."""
+        config = InfluxDBConfig(host=host, port=8086, token="t", org="o", bucket="b")
+        assert config.url == expected
+
+    @pytest.mark.parametrize(
+        "host",
+        [
+            "http://",
+            "/",
+            "::1",
+            " localhost",
+            "ftp://localhost",
+            "localhost:8086:8181",
+            "localhost:99999",
+        ],
+    )
+    def test_invalid_host(self, host):
+        """Test a wrong host is found when the configuration is loaded."""
+        with pytest.raises(ValidationError, match="Invalid InfluxDB host"):
+            InfluxDBConfig(host=host, token="t", org="o", bucket="b")
+
 
 class TestHttpConfig:
     """Tests for HTTP forwarding configuration."""

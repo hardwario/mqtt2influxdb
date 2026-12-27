@@ -120,7 +120,7 @@ mqtt:
 ```yaml
 influxdb:
   host: localhost          # InfluxDB hostname (http://, use https://... for TLS)
-  port: 8181               # InfluxDB port
+  port: 8181               # InfluxDB port (usually 443 for https://...)
   token: your-api-token    # API token
   org: your-organization   # Organization name
   bucket: your-bucket      # Default bucket

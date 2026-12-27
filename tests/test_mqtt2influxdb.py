@@ -59,12 +59,13 @@ class TestMqtt2InfluxDBInit:
             ("localhost", "http://localhost:8181"),
             ("http://localhost", "http://localhost:8181"),
             ("https://influx.example.com", "https://influx.example.com:8181"),
+            ("https://influx.example.com/", "https://influx.example.com:8181"),
         ],
     )
-    def test_init_influxdb_host_scheme(
+    def test_init_influxdb_host(
         self, minimal_config, mock_influxdb, mock_mqtt, host, expected
     ):
-        """Test http:// is added only when the host has no scheme."""
+        """Test the client gets the address with the configured port."""
         minimal_config.influxdb.host = host
         Mqtt2InfluxDB(minimal_config)
         assert mock_influxdb.call_args.kwargs["host"] == expected
