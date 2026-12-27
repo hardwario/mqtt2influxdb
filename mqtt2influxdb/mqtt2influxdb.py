@@ -9,17 +9,14 @@ from datetime import datetime, timezone
 
 import paho.mqtt.client as mqtt
 import pycron
-import requests
-from requests.auth import HTTPBasicAuth
-from requests.exceptions import RequestException
 
 from .config import Config, FieldConfig
 from .expr import parse_expression, parse_jsonpath, variable_to_jsonpath
+from .forwarder import HttpForwarder
 from .influxdb import InfluxDBClient, Point
 from .writer import PointWriter
 
 # Constants
-HTTP_TIMEOUT = 10  # seconds
 MAX_BASE64_SIZE = 1024 * 1024  # 1MB limit for base64 decoded data
 
 
@@ -40,6 +37,7 @@ class Mqtt2InfluxDB:
             enable_gzip=config.influxdb.enable_gzip,
         )
         self._writer = PointWriter(self._influxdb)
+        self._forwarder = HttpForwarder(config.http) if config.http else None
 
         # Initialize MQTT client (paho-mqtt v2 API)
         self._mqtt = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
@@ -66,6 +64,8 @@ class Mqtt2InfluxDB:
     def run(self) -> None:
         """Start the MQTT to InfluxDB bridge."""
         self._writer.start()
+        if self._forwarder:
+            self._forwarder.start()
         self._running = True
 
         # Set up signal handlers for graceful shutdown
@@ -109,6 +109,10 @@ class Mqtt2InfluxDB:
         logging.info("Closing InfluxDB client...")
         self._writer.close()
         self._influxdb.close()
+        if self._forwarder:
+            # After the points, which are more important if there is little time
+            logging.info("Closing HTTP client...")
+            self._forwarder.close()
         logging.info("Shutdown complete")
 
     def _on_mqtt_connect(
@@ -318,7 +322,7 @@ class Mqtt2InfluxDB:
                 logging.warning("No valid values for measurement: %s", measurement)
 
         # HTTP forwarding
-        if self._config.http and point_config.httpcontent:
+        if self._forwarder and point_config.httpcontent:
             self._forward_http(point_config, msg)
 
     def _get_value(self, spec: str, msg: dict):
@@ -413,48 +417,5 @@ class Mqtt2InfluxDB:
             if value is not None:
                 http_data[key] = value
 
-        if not http_data:
-            return
-
-        http_config = self._config.http
-        # Method is validated at config time, so this should always succeed
-        method = getattr(requests, http_config.action.lower())
-
-        auth = None
-        if http_config.username:
-            auth = HTTPBasicAuth(http_config.username, http_config.password)
-
-        try:
-            response = method(
-                url=http_config.destination,
-                data=http_data,
-                auth=auth,
-                timeout=HTTP_TIMEOUT,
-            )
-            response.raise_for_status()
-            logging.debug(
-                "HTTP forward to %s (status: %d)",
-                http_config.destination,
-                response.status_code,
-            )
-        except requests.Timeout:
-            logging.error(
-                "HTTP forward timeout after %ds: %s",
-                HTTP_TIMEOUT,
-                http_config.destination,
-            )
-        except requests.ConnectionError as e:
-            logging.error(
-                "HTTP forward connection error: %s: %s",
-                http_config.destination,
-                e,
-            )
-        except requests.HTTPError as e:
-            logging.error(
-                "HTTP forward failed (status %d): %s",
-                # A Response with an error status is falsy
-                e.response.status_code if e.response is not None else 0,
-                http_config.destination,
-            )
-        except RequestException as e:
-            logging.error("HTTP forward failed: %s: %s", type(e).__name__, e)
+        if http_data:
+            self._forwarder.put(http_data)

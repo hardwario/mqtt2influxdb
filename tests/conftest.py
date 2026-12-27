@@ -3,15 +3,17 @@
 import pytest
 
 from mqtt2influxdb.config import Config
+from mqtt2influxdb.forwarder import HttpForwarder
 from mqtt2influxdb.writer import PointWriter
 
 
 @pytest.fixture
 def direct_writes(monkeypatch):
-    """Write each point immediately instead of in the writer thread."""
+    """Write each point and send each HTTP request immediately instead of in a thread."""
     monkeypatch.setattr(
         PointWriter, "put", lambda self, bucket, line: self._write(bucket, [line])
     )
+    monkeypatch.setattr(HttpForwarder, "put", HttpForwarder._send)
 
 
 @pytest.fixture

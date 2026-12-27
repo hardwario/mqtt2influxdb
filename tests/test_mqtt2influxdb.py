@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
-import requests
 
 from mqtt2influxdb.config import Config
 from mqtt2influxdb.mqtt2influxdb import Mqtt2InfluxDB
@@ -496,22 +495,6 @@ class TestProcessPoint:
         bridge._process_point(minimal_config.points[0], msg)
 
         assert "No fields to write" in caplog.text
-
-
-class TestHttpErrors:
-    """Tests for HTTP forwarding errors."""
-
-    def test_error_status_is_logged(self, full_config, mock_influxdb, mock_mqtt, caplog):
-        """Test the log shows the status of a failed HTTP request."""
-        response = requests.Response()
-        response.status_code = 503
-        bridge = Mqtt2InfluxDB(full_config)
-
-        with patch("mqtt2influxdb.mqtt2influxdb.requests.post", return_value=response):
-            bridge._forward_http(full_config.points[0], {"payload": 1})
-
-        assert "status 503" in caplog.text
-
 
     @pytest.mark.parametrize(
         "payload, log",

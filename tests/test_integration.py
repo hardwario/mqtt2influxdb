@@ -593,7 +593,7 @@ class TestHttpForwarding:
 
     def test_http_forward_called(self, mock_services):
         """Test HTTP forwarding is called when configured."""
-        with patch("mqtt2influxdb.mqtt2influxdb.requests") as mock_requests:
+        with patch("mqtt2influxdb.forwarder.requests") as mock_requests:
             config = Config.model_validate(
                 {
                     "mqtt": {"host": "localhost", "port": 1883},

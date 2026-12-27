@@ -229,10 +229,21 @@ influxdb:
 ```yaml
 http:
   destination: https://example.com/api
-  action: post
-  username: user
+  action: post             # post, put, patch, delete, get or head
+  username: user           # Optional authentication
   password: pass
+
+points:
+  - measurement: temperature
+    topic: sensors/+/temperature
+    fields:
+      value: $.payload
+    httpcontent:           # Data to send, as an HTML form
+      sensor: $.topic[1]
+      temperature: $.payload
 ```
+
+Requests are sent in the background, one by one in the order of the messages, so a slow server does not delay the writing to InfluxDB. A failed request is logged and not repeated. If too many requests are waiting (10 MB, about 10,000 usual ones), the oldest are dropped and their number is logged.
 
 ### Optional Base64 Decoding
 

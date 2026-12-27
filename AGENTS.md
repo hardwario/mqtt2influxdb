@@ -14,7 +14,8 @@ small, so it must survive any message and stay light.
 configuration files. Keep the format compatible with it and with existing installations.
 
 Data flow: MQTT callback → `_parse_message` → `_process_point` for each matching point →
-`PointWriter` queue → writer thread → InfluxDB. HTTP forwarding runs in the MQTT callback.
+`PointWriter` queue → writer thread → InfluxDB. With HTTP forwarding also `_forward_http` →
+`HttpForwarder` queue → forwarder thread → HTTP server.
 
 ## Layout
 
@@ -22,10 +23,11 @@ Data flow: MQTT callback → `_parse_message` → `_process_point` for each matc
 |------|----------|
 | `mqtt2influxdb/cli.py` | Command line (click), logging, retry loop of the daemon mode |
 | `mqtt2influxdb/config.py` | Configuration models and validation (pydantic), `${VAR}` expansion |
-| `mqtt2influxdb/mqtt2influxdb.py` | MQTT connection, message parsing, building points, HTTP forwarding, shutdown |
+| `mqtt2influxdb/mqtt2influxdb.py` | MQTT connection, message parsing, building points, shutdown |
 | `mqtt2influxdb/expr.py` | Cached parsing of JSONPaths and expressions |
 | `mqtt2influxdb/influxdb.py` | Minimal InfluxDB client: line protocol and the HTTP request |
 | `mqtt2influxdb/writer.py` | Background thread that writes points to InfluxDB in batches |
+| `mqtt2influxdb/forwarder.py` | Background thread that sends data to the HTTP server |
 | `tests/` | Tests, with shared fixtures in `conftest.py` |
 | `config-template.yml` | Example configuration with every option explained |
 | `config-tower.yml` | Example configuration for HARDWARIO TOWER |
@@ -51,7 +53,8 @@ before merging.
   `pyproject.toml`.
 - Never parse a JSONPath or an expression for each message. Use `parse_jsonpath` and
   `parse_expression` from `expr.py`, which cache the result.
-- Never write to InfluxDB from the MQTT callback. Give the line to `PointWriter.put()`.
+- Never write to InfluxDB or send an HTTP request from the MQTT callback. Give the data to
+  `PointWriter.put()` or `HttpForwarder.put()`.
 - Never log tokens or passwords. Log an incoming message by its topic and size, not its content.
 - A new configuration option needs validation in `config.py`, tests, and documentation in
   `README.md` and `config-template.yml`. Models reject unknown keys.
@@ -79,6 +82,9 @@ Each of these fixed a real bug and is covered by tests:
   Writing points one by one therefore limits the bridge to about one point per second.
 - SIGTERM and SIGINT write the queued points and exit with code 0, also in daemon mode.
   `PointWriter` uses `SimpleQueue` and no locks, because `close()` runs in a signal handler.
+- A slow HTTP server must not delay MQTT messages and points. `HttpForwarder` sends the requests
+  in the order of the messages and never repeats them, because the server could process the same
+  data twice. At shutdown, the points are written first.
 - In an expression, only the JSONPaths are converted to variables, so that field names such as
   `temp_c` and numbers such as `1.8` keep working.
 - TLS is on when `cafile` or `certfile` is set, and the server certificate is always verified.
@@ -93,7 +99,8 @@ Each of these fixed a real bug and is covered by tests:
 
 - Points wait in memory until they are written, so a crash or `kill -9` loses them. A shutdown
   during an outage makes one more attempt and then loses them too.
-- HTTP forwarding blocks the MQTT callback for up to `HTTP_TIMEOUT` seconds per request.
+- HTTP requests are sent one by one, so a server that does not answer allows only one per
+  `HTTP_TIMEOUT`. When the queue is full, the oldest are dropped and their number is logged.
 - `--test` cannot know what a payload contains, so it does not find a typo after `$.payload`.
 
 ## Dependencies
@@ -110,8 +117,9 @@ Each of these fixed a real bug and is covered by tests:
 ## Testing
 
 - Add tests for new behaviour, and a regression test for every bug fix.
-- The `direct_writes` fixture writes each point immediately, so a test does not depend on the
-  writer thread. The thread itself is tested in `tests/test_writer.py`.
+- The `direct_writes` fixture writes each point and sends each HTTP request immediately, so a
+  test does not depend on the threads. The threads are tested in `tests/test_writer.py` and
+  `tests/test_forwarder.py`.
 - Mocks do not show how InfluxDB behaves. After a change to parsing or writing, also try the
   bridge with a real broker and database. With the configuration from "Quick Start" in
   `README.md` saved as `/tmp/config.yml`, run each of the first three commands in its own
