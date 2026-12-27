@@ -6,7 +6,7 @@
 [![GitHub Release](https://img.shields.io/github/v/release/hardwario/mqtt2influxdb?sort=semver)](https://github.com/hardwario/mqtt2influxdb/releases)
 [![GitHub License](https://img.shields.io/github/license/hardwario/mqtt2influxdb)](https://github.com/hardwario/mqtt2influxdb/blob/main/LICENSE)
 
-A Python bridge between MQTT messaging and InfluxDB v3 time-series database. Subscribe to MQTT topics, process incoming messages, and write data points to InfluxDB.
+A Python bridge between MQTT messaging and the InfluxDB time-series database, version 3 or 2. Subscribe to MQTT topics, process incoming messages, and write data points to InfluxDB.
 
 > **Looking for a single binary?** [sinqtt](https://github.com/hardwario/sinqtt) is a Rust version of this bridge. It reads the same configuration files and runs without Python, as a 5 MB binary for Linux, macOS or Windows, or as a Docker image.
 
@@ -15,7 +15,7 @@ A Python bridge between MQTT messaging and InfluxDB v3 time-series database. Sub
 ## Features
 
 - Subscribe to multiple MQTT topics with wildcard support (`+`, `#`)
-- Write data to InfluxDB v3 with tags and fields, in batches when many messages arrive
+- Write data to InfluxDB 3 or 2 with tags and fields, in batches when many messages arrive
 - Keep points in memory while InfluxDB is unavailable and write them with their original time later
 - Support for both JSON and raw string payloads
 - JSONPath extraction from message payloads
@@ -30,7 +30,7 @@ A Python bridge between MQTT messaging and InfluxDB v3 time-series database. Sub
 ## Requirements
 
 - Python 3.10+
-- InfluxDB v3 instance (Cloud or self-hosted)
+- InfluxDB 3 (Cloud or self-hosted) or InfluxDB 2
 - MQTT broker (Mosquitto, etc.)
 
 ---
@@ -123,12 +123,18 @@ mqtt:
 ```yaml
 influxdb:
   host: localhost          # InfluxDB hostname (http://, use https://... for TLS)
-  port: 8181               # InfluxDB port (usually 443 for https://...)
+  port: 8181               # InfluxDB port (8086 for InfluxDB 2, usually 443 for https://...)
   token: your-api-token    # API token
   org: your-organization   # Organization name
   bucket: your-bucket      # Default bucket
   enable_gzip: false       # Optional gzip compression
 ```
+
+With InfluxDB 2:
+
+- Set `port: 8086`, unless you changed it in InfluxDB.
+- Create the organization and the bucket first. Unlike InfluxDB 3 Core, InfluxDB 2 does not create a missing bucket and refuses the points.
+- Points older than the retention period of the bucket are refused.
 
 ### Points Section
 
