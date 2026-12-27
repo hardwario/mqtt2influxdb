@@ -7,8 +7,8 @@ statement here wrong, fix it in the same change.
 ## Project
 
 mqtt2influxdb is a bridge written in Python: it subscribes to MQTT topics, takes values out of
-the messages and writes them to InfluxDB 3 or 2. It runs unattended on IoT gateways, some of them
-small, so it must survive any message and stay light.
+the messages and writes them to InfluxDB 3, 2 or 1.8+. It runs unattended on IoT gateways, some of
+them small, so it must survive any message and stay light.
 
 [sinqtt](https://github.com/hardwario/sinqtt) is the Rust version and reads the same
 configuration files. Keep the format compatible with it and with existing installations.

@@ -26,23 +26,23 @@ mqtt:
   # keyfile: /path/to/client.key   # Client private key for mutual TLS
 
 # ------------------------------------------------------------------------------
-# InfluxDB Configuration (required), version 3 or 2
+# InfluxDB Configuration (required), version 3, 2 or 1.8+
 # ------------------------------------------------------------------------------
 influxdb:
   # InfluxDB hostname (http:// is used unless it starts with https://)
   host: ${MQTT2INFLUXDB_INFLUXDB_HOST:localhost}
 
-  # InfluxDB port (default: 8181, InfluxDB 2: 8086, usually 443 for https://...)
+  # InfluxDB port (default: 8181, InfluxDB 2 and 1: 8086, usually 443 for https://...)
   port: ${MQTT2INFLUXDB_INFLUXDB_PORT:8181}
 
-  # API token for authentication (required)
+  # API token for authentication (required, user:password for InfluxDB 1)
   token: ${MQTT2INFLUXDB_INFLUXDB_TOKEN}
 
-  # Organization name (required, must exist in InfluxDB 2)
+  # Organization name (required, must exist in InfluxDB 2, any text for InfluxDB 1)
   org: ${MQTT2INFLUXDB_INFLUXDB_ORG:default}
 
   # Default bucket for data storage (can be overridden per point)
-  # InfluxDB 2 does not create a missing bucket
+  # InfluxDB 2 and 1 do not create a missing bucket (the database in InfluxDB 1)
   bucket: ${MQTT2INFLUXDB_INFLUXDB_BUCKET:metrics}
 
   # Enable gzip compression for writes (optional, default: false)
