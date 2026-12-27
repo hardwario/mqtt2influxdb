@@ -78,15 +78,16 @@ Each of these fixed a real bug and is covered by tests:
   `temp_c` and numbers such as `1.8` keep working.
 - TLS is on when `cafile` or `certfile` is set, and the server certificate is always verified.
 - An empty optional value, such as `${VAR:}`, means that the option is not set.
-- `influxdb.host` works with and without `http://` or `https://`.
+- `influxdb.host` works with and without `http://` or `https://` and with a slash at the end.
+  `influxdb.port` is used every time, unless the host contains a port.
 
 ## Known limits
 
 - Points are lost when InfluxDB is unavailable. The bridge logs the error and continues.
 - Points wait in memory until they are written, so a crash or `kill -9` loses them.
 - HTTP forwarding blocks the MQTT callback for up to `HTTP_TIMEOUT` seconds per request.
-- `--test` checks the structure, topics and schedules, but not the JSONPaths and expressions in
-  fields, tags and `httpcontent`.
+- `--test` checks the structure, InfluxDB host, topics and schedules, but not the JSONPaths and
+  expressions in fields, tags and `httpcontent`.
 
 ## Dependencies
 

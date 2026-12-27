@@ -9,6 +9,7 @@ from typing import Any, Literal
 import jsonpath_ng
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from urllib3.util import Url, parse_url
 
 from .expr import parse_expression
 
@@ -102,6 +103,18 @@ class MqttConfig(BaseModel):
         return self
 
 
+def _parse_influxdb_host(host: str) -> Url:
+    """Parse a hostname or a URL. Without a scheme, http:// is used."""
+    try:
+        url = parse_url(host if "://" in host else f"http://{host}")
+    except ValueError as e:
+        raise ValueError(f"Invalid InfluxDB host: {host}") from e
+    # Older versions of urllib3 accept a space in the host
+    if url.scheme not in ("http", "https") or not re.fullmatch(r"\S+", url.host or ""):
+        raise ValueError(f"Invalid InfluxDB host: {host}")
+    return url
+
+
 class InfluxDBConfig(BaseModel):
     """InfluxDB v3 configuration."""
 
@@ -113,6 +126,19 @@ class InfluxDBConfig(BaseModel):
     org: str = Field(..., min_length=1, description="Organization name")
     bucket: str = Field(..., min_length=1, description="Default bucket name")
     enable_gzip: bool = Field(default=False, description="Enable gzip compression")
+
+    @field_validator("host", mode="after")
+    @classmethod
+    def validate_host(cls, v: str) -> str:
+        """Validate the host, so that a wrong one is found before the first write."""
+        _parse_influxdb_host(v)
+        return v
+
+    @property
+    def url(self) -> str:
+        """Address of the server. A path in the host is ignored, a port in it is used."""
+        url = _parse_influxdb_host(self.host)
+        return f"{url.scheme}://{url.host}:{url.port or self.port}"
 
 
 class HttpConfig(BaseModel):

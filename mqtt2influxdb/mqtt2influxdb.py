@@ -32,12 +32,8 @@ class Mqtt2InfluxDB:
         self._running = False
 
         # Initialize InfluxDB v3 client
-        influxdb_host = f"{config.influxdb.host}:{config.influxdb.port}"
-        if "://" not in influxdb_host:
-            # The client needs a URL
-            influxdb_host = f"http://{influxdb_host}"
         self._influxdb = InfluxDBClient(
-            host=influxdb_host,
+            host=config.influxdb.url,
             token=config.influxdb.token,
             org=config.influxdb.org,
             database=config.influxdb.bucket,
