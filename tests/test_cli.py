@@ -132,6 +132,37 @@ class TestCLITestMode:
         assert result.exit_code == 0
 
 
+class TestWrongValues:
+    """Tests for values that can never work, such as a JSONPath with a typo."""
+
+    @pytest.fixture
+    def config_file(self, tmp_path, minimal_config_dict):
+        """Create a configuration file with two wrong values."""
+        minimal_config_dict["points"][0]["fields"]["other"] = "$.paylod"
+        minimal_config_dict["points"][0]["tags"] = {"room": "$.topic[5]"}
+        path = tmp_path / "config.yml"
+        path.write_text(yaml.dump(minimal_config_dict))
+        return str(path)
+
+    def test_test_mode_shows_all(self, runner, config_file):
+        """Test --test fails and shows every wrong value."""
+        result = runner.invoke(main, ["-c", config_file, "--test"])
+        assert result.exit_code == 1
+        assert "points.0.fields.other: " in result.output
+        assert "points.0.tags.room: " in result.output
+        assert "is valid" not in result.output
+
+    def test_bridge_starts(self, runner, config_file, caplog):
+        """Test an installation with a wrong value still starts after an upgrade."""
+        with patch("mqtt2influxdb.mqtt2influxdb.Mqtt2InfluxDB") as bridge:
+            bridge.return_value.run.side_effect = KeyboardInterrupt
+            result = runner.invoke(main, ["-c", config_file])
+        assert result.exit_code == 0
+        bridge.return_value.run.assert_called_once()
+        assert caplog.text.count("WARNING") == 2
+        assert "points.0.fields.other: " in caplog.text
+
+
 class TestExampleConfigs:
     """Tests for the example configuration files."""
 

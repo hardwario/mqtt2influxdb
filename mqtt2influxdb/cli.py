@@ -8,7 +8,7 @@ from time import sleep
 import click
 
 from . import __version__
-from .config import ConfigError, load_config
+from .config import ConfigError, find_problems, load_config
 
 LOG_FORMAT = "%(asctime)s %(levelname)s: %(message)s"
 
@@ -74,9 +74,17 @@ def main(
         with open(config_path) as f:
             config = load_config(f)
 
+        problems = find_problems(config)
         if test:
+            for problem in problems:
+                click.echo(f"Configuration error: {problem}", err=True)
+            if problems:
+                sys.exit(1)
             click.echo("Configuration file is valid.")
             return
+
+        for problem in problems:
+            logging.warning("Configuration error: %s", problem)
 
         # Import here to avoid circular imports and speed up --help
         from .mqtt2influxdb import Mqtt2InfluxDB
