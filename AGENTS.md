@@ -67,13 +67,18 @@ Each of these fixed a real bug and is covered by tests:
 - A payload that is not JSON is used as a string.
 - InfluxDB refuses a whole request because of one wrong point. `PointWriter` splits a refused
   batch until only the wrong points are lost. It does so only for the statuses in
-  `REJECTED_STATUSES`; when the server is down, it asks once.
+  `REJECTED_STATUSES`.
+- Points are kept while InfluxDB is unavailable: after a network error, 408, 429 or 5xx. Other
+  errors, such as a wrong token, are not repeated. A point that fails every time must not block
+  the others, so failed points go to the end of the queue and the next request is smaller.
+- During an outage, `PointWriter.put()` never blocks the MQTT callback. When the queue reaches
+  `MAX_QUEUED_SIZE`, the oldest points are dropped and their number is logged.
 - A point with text that cannot be encoded, such as `"\ud83d"` in JSON, is refused before it is
   queued. In a batch it would fail all the other points.
 - InfluxDB 3 Core confirms a write only when it saves its log, by default once per second.
   Writing points one by one therefore limits the bridge to about one point per second.
 - SIGTERM and SIGINT write the queued points and exit with code 0, also in daemon mode.
-  `PointWriter` uses `SimpleQueue` because its `put()` is safe in a signal handler.
+  `PointWriter` uses `SimpleQueue` and no locks, because `close()` runs in a signal handler.
 - In an expression, only the JSONPaths are converted to variables, so that field names such as
   `temp_c` and numbers such as `1.8` keep working.
 - TLS is on when `cafile` or `certfile` is set, and the server certificate is always verified.
@@ -83,8 +88,8 @@ Each of these fixed a real bug and is covered by tests:
 
 ## Known limits
 
-- Points are lost when InfluxDB is unavailable. The bridge logs the error and continues.
-- Points wait in memory until they are written, so a crash or `kill -9` loses them.
+- Points wait in memory until they are written, so a crash or `kill -9` loses them. A shutdown
+  during an outage makes one more attempt and then loses them too.
 - HTTP forwarding blocks the MQTT callback for up to `HTTP_TIMEOUT` seconds per request.
 - `--test` checks the structure, InfluxDB host, topics and schedules, but not the JSONPaths and
   expressions in fields, tags and `httpcontent`.
