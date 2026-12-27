@@ -1,6 +1,6 @@
 [project]
 name = "mqtt2influxdb"
-version = "2.3.0"
+version = "2.3.1"
 description = "MQTT to InfluxDB bridge with flexible JSONPath transformation"
 readme = "README.md"
 license = "MIT"

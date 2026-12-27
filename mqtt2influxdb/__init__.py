@@ -1,6 +1,6 @@
 """mqtt2influxdb - MQTT to InfluxDB bridge with flexible JSONPath transformation."""
 
-__version__ = "2.3.0"
+__version__ = "2.3.1"
 __author__ = "HARDWARIO a.s."
 
 from .config import Config, ConfigError, load_config
