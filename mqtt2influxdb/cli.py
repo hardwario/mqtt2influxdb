@@ -59,9 +59,9 @@ def main(
     test: bool,
     daemon: bool,
 ) -> None:
-    """MQTT to InfluxDB v3 bridge with flexible JSONPath transformation.
+    """MQTT to InfluxDB bridge with flexible JSONPath transformation.
 
-    Subscribes to MQTT topics and writes data points to InfluxDB v3.
+    Subscribes to MQTT topics and writes data points to InfluxDB 3, 2 or 1.8+.
     """
     # Configure logging
     logging.basicConfig(

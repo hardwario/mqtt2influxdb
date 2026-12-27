@@ -1,4 +1,4 @@
-"""mqtt2influxdb - MQTT to InfluxDB v3 bridge with flexible JSONPath transformation."""
+"""mqtt2influxdb - MQTT to InfluxDB bridge with flexible JSONPath transformation."""
 
 __version__ = "2.3.0"
 __author__ = "HARDWARIO a.s."
