@@ -16,6 +16,7 @@ A Python bridge between MQTT messaging and InfluxDB v3 time-series database. Sub
 
 - Subscribe to multiple MQTT topics with wildcard support (`+`, `#`)
 - Write data to InfluxDB v3 with tags and fields, in batches when many messages arrive
+- Keep points in memory while InfluxDB is unavailable and write them with their original time later
 - Support for both JSON and raw string payloads
 - JSONPath extraction from message payloads
 - Mathematical expressions for computed fields
