@@ -6,12 +6,12 @@ import re
 from pathlib import Path
 from typing import Any, Literal
 
-import jsonpath_ng
 import yaml
+from jsonpath_ng import Child, Fields, Root
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from urllib3.util import Url, parse_url
 
-from .expr import parse_expression
+from .expr import parse_expression, parse_jsonpath, variable_to_jsonpath
 
 # Regex for environment variable substitution: ${VAR} or ${VAR:default}
 ENV_VAR_REGEX = re.compile(r"\$\{([^}:]+)(?::([^}]*))?\}")
@@ -276,7 +276,7 @@ class PointConfig(BaseModel):
     def validate_measurement(cls, v: str) -> str:
         if "$." in v:
             try:
-                jsonpath_ng.parse(v)
+                parse_jsonpath(v)
                 logging.debug("Validated measurement as JSONPath: '%s'", v)
             except Exception as e:
                 raise ValueError(f"Invalid JSONPath in measurement: {v}") from e
@@ -295,24 +295,89 @@ class Config(BaseModel):
     points: list[PointConfig] = Field(..., min_length=1)
 
 
-def validate_jsonpath(value: str) -> jsonpath_ng.JSONPath | str:
-    """Parse and validate a JSONPath expression, or return string as-is."""
-    if "$." in value:
-        try:
-            logging.debug("Validating as JSONPath: '%s'", value)
-            return jsonpath_ng.parse(value)
-        except Exception as e:
-            raise ValueError(f"Invalid JSONPath: {value}") from e
-    logging.debug("Validated as string: '%s'", value)
-    return value
+def find_problems(config: Config) -> list[str]:
+    """Find values that can never work, such as a JSONPath with a typo.
+
+    They are not a ConfigError, because the rest of the configuration works and an
+    existing installation must start after an upgrade.
+
+    Returns:
+        A description of each problem.
+    """
+    decode = config.base64decode
+    problems = []
+    if decode and (problem := _check_jsonpath(decode.source, _sample_message("#"))):
+        problems.append(f"base64decode.source: {problem}: {decode.source}")
+
+    for i, point in enumerate(config.points):
+        message = _sample_message(point.topic, decode.target if decode else None)
+        values = {"measurement": point.measurement}
+        for name, field in point.fields.items():
+            values[f"fields.{name}"] = getattr(field, "value", field)
+        values |= {f"tags.{name}": value for name, value in point.tags.items()}
+        problems += [
+            f"points.{i}.{name}: {problem}: {value}"
+            for name, value in values.items()
+            if (problem := _check_value(value, message))
+        ]
+        # The value is not shown, because it can be a password for the HTTP server
+        problems += [
+            f"points.{i}.httpcontent.{name}: {problem}"
+            for name, value in point.httpcontent.items()
+            if (problem := _check_value(value, message))
+        ]
+    return problems
 
 
-def validate_value_spec(value: str) -> Any:
-    """Validate a value specification (string, JSONPath, or expression)."""
-    if "=" in value:
-        logging.debug("Validating as expression: '%s'", value)
-        return parse_expression(value)
-    return validate_jsonpath(value)
+def _sample_message(topic: str, base64_target: str | None = None) -> dict:
+    """Return a message as the bridge parses it, only without the payload."""
+    levels = topic.split("/")
+    if levels[-1] == "#":
+        levels += ["#"] * 100  # Any number of levels
+    message = {
+        "topic": levels,
+        "payload_binary": {"raw": b"", "hex": "", "size": 0},
+        "timestamp": 0,
+        "qos": 0,
+    }
+    if base64_target:
+        message["base64decoded"] = {base64_target: {"raw": b"", "hex": ""}}
+    return message
+
+
+def _check_value(value: str, message: dict) -> str | None:
+    """Return what is wrong with a literal, JSONPath or expression."""
+    if not value.startswith("="):
+        return _check_jsonpath(value, message) if "$." in value else None
+    try:
+        names = parse_expression(value).variables()
+    except Exception:
+        return "Invalid expression"
+    for name in names:
+        if not name.startswith("JSON__"):
+            return "Unknown name in the expression"
+        if problem := _check_jsonpath(variable_to_jsonpath(name), message):
+            return problem
+    return None
+
+
+def _check_jsonpath(value: str, message: dict) -> str | None:
+    """Return what is wrong with a JSONPath."""
+    try:
+        path = parse_jsonpath(value)
+        first = path
+        while isinstance(first, Child) and not isinstance(first.left, Root):
+            first = first.left
+        if isinstance(first, Child):
+            first = first.right
+        # What a payload contains is not known, and neither is what $..name finds
+        if not isinstance(first, Fields) or "payload" in first.fields:
+            return None
+        if path.find(message):
+            return None
+    except Exception:
+        return "Invalid JSONPath"
+    return "JSONPath that no message contains"
 
 
 def _expand_env_vars(value: str) -> str:

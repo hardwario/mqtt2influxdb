@@ -83,6 +83,9 @@ Each of these fixed a real bug and is covered by tests:
   `temp_c` and numbers such as `1.8` keep working.
 - TLS is on when `cafile` or `certfile` is set, and the server certificate is always verified.
 - An empty optional value, such as `${VAR:}`, means that the option is not set.
+- `find_problems` reports a value only if it can never work. A normal start logs the problems as
+  warnings and continues, so that an upgrade does not stop an existing installation. Only
+  `--test` fails.
 - `influxdb.host` works with and without `http://` or `https://` and with a slash at the end.
   `influxdb.port` is used every time, unless the host contains a port.
 
@@ -91,8 +94,7 @@ Each of these fixed a real bug and is covered by tests:
 - Points wait in memory until they are written, so a crash or `kill -9` loses them. A shutdown
   during an outage makes one more attempt and then loses them too.
 - HTTP forwarding blocks the MQTT callback for up to `HTTP_TIMEOUT` seconds per request.
-- `--test` checks the structure, InfluxDB host, topics and schedules, but not the JSONPaths and
-  expressions in fields, tags and `httpcontent`.
+- `--test` cannot know what a payload contains, so it does not find a typo after `$.payload`.
 
 ## Dependencies
 

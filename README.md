@@ -99,6 +99,8 @@ Options:
   --help             Show this message and exit
 ```
 
+`--test` also finds JSONPaths and expressions that can never work, such as `$.paylod` or `$.topic[5]` for a topic with three levels. It cannot check the names inside the payload. A normal start logs these problems as warnings and continues.
+
 ---
 
 ## Configuration Reference

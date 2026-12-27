@@ -1,6 +1,7 @@
 """Unit tests for configuration validation."""
 
 from io import StringIO
+from unittest.mock import patch
 
 import pytest
 from pydantic import ValidationError
@@ -15,10 +16,10 @@ from mqtt2influxdb.config import (
     InfluxDBConfig,
     MqttConfig,
     PointConfig,
+    find_problems,
     load_config,
-    validate_jsonpath,
-    validate_value_spec,
 )
+from mqtt2influxdb.mqtt2influxdb import Mqtt2InfluxDB
 
 
 class TestMqttConfig:
@@ -438,58 +439,151 @@ class TestLoadConfig:
             load_config(StringIO("invalid: yaml: content:"))
 
 
-class TestValidateJsonpath:
-    """Tests for JSONPath validation."""
+class TestFindProblems:
+    """Tests for finding values that can never work."""
 
-    def test_valid_jsonpath(self):
-        """Test valid JSONPath expressions."""
-        result = validate_jsonpath("$.payload")
-        assert result is not None
+    MESSAGE = {
+        "topic": ["node", "kitchen", "temperature"],
+        "payload": {"temp_c": 20, "a-b": 1, "pm2.5": 5, "list": [1, 2]},
+        "payload_binary": {"raw": b"x", "hex": "78", "size": 1},
+        "timestamp": 1.5,
+        "qos": 0,
+        "base64decoded": {"data": {"raw": b"x", "hex": "78"}},
+    }
 
-    def test_nested_jsonpath(self):
-        """Test nested JSONPath expressions."""
-        result = validate_jsonpath("$.payload.temperature")
-        assert result is not None
+    @pytest.fixture
+    def config_dict(self, minimal_config_dict):
+        """Configuration with the topic of MESSAGE and with Base64 decoding."""
+        minimal_config_dict["points"][0]["topic"] = "node/+/temperature"
+        minimal_config_dict["base64decode"] = {
+            "source": "$.payload.data",
+            "target": "data",
+        }
+        return minimal_config_dict
 
-    def test_array_jsonpath(self):
-        """Test array index JSONPath."""
-        result = validate_jsonpath("$.payload.values[0]")
-        assert result is not None
+    @pytest.fixture
+    def bridge(self, minimal_config):
+        """Bridge that shows what a value really gives."""
+        with patch("mqtt2influxdb.mqtt2influxdb.mqtt.Client"):
+            return Mqtt2InfluxDB(minimal_config)
 
-    def test_topic_jsonpath(self):
-        """Test topic segment JSONPath."""
-        result = validate_jsonpath("$.topic[1]")
-        assert result is not None
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "text",
+            "a = b",
+            "$5",
+            "$.payload",
+            "$.payload.temp_c",
+            "$.payload.a-b",
+            "$.payload['pm2.5']",
+            "$.payload.list[1]",
+            "$.payload.list[*]",
+            "$..temp_c",
+            "$.*",
+            "$.topic[0]",
+            "$.topic[2]",
+            "$.topic[*]",
+            "$.payload_binary.hex",
+            "$.timestamp",
+            "$.qos",
+            "$.base64decoded.data.hex",
+            "= 5",
+            "=$.payload.temp_c",
+            "= 32 + ($.payload.temp_c * 9 / 5)",
+            "= round(sqrt($.payload.list[0]) * PI)",
+            "= if($.payload.temp_c > 5, 1, 0)",
+            "= $.payload_binary.size + $.qos",
+        ],
+    )
+    def test_working_value_is_accepted(self, config_dict, bridge, value):
+        """Test a value that works is not reported."""
+        config_dict["points"][0]["fields"]["value"] = value
+        assert find_problems(Config.model_validate(config_dict)) == []
+        assert bridge._get_value(value, self.MESSAGE) is not None
 
-    def test_literal_string(self):
-        """Test literal string (no JSONPath) is returned as-is."""
-        result = validate_jsonpath("static_value")
-        assert result == "static_value"
+    @pytest.mark.parametrize(
+        "value, problem",
+        [
+            ("$.payload.", "Invalid JSONPath"),
+            ("$.payload.list[0", "Invalid JSONPath"),
+            ("$.payload.a b", "Invalid JSONPath"),
+            ("text $.payload", "Invalid JSONPath"),
+            ("$.paylod.temp_c", "JSONPath that no message contains"),
+            ("$.Payload", "JSONPath that no message contains"),
+            ("$.topic[3]", "JSONPath that no message contains"),
+            ("$.topic.kitchen", "JSONPath that no message contains"),
+            ("$.payload_binary.length", "JSONPath that no message contains"),
+            ("$.base64decoded.other.hex", "JSONPath that no message contains"),
+            ("=", "Invalid expression"),
+            ("= $.payload.temp_c *", "Invalid expression"),
+            ("= ($.payload.temp_c", "Invalid expression"),
+            ("= $.payload['pm2.5'] * 2", "Invalid expression"),
+            ("= temp_c * 2", "Unknown name in the expression"),
+            ("= $.payload.a-b", "Unknown name in the expression"),
+            ("= square($.payload.temp_c)", "Unknown name in the expression"),
+            ("= $.paylod.temp_c * 2", "JSONPath that no message contains"),
+            ("= $.payload.temp_c * $.topic[3]", "JSONPath that no message contains"),
+        ],
+    )
+    def test_wrong_value_is_found(self, config_dict, bridge, value, problem):
+        """Test a value that gives nothing for every message is reported."""
+        config_dict["points"][0]["fields"]["value"] = value
+        assert find_problems(Config.model_validate(config_dict)) == [
+            f"points.0.fields.value: {problem}: {value}"
+        ]
+        assert bridge._get_value(value, self.MESSAGE) is None
 
-    def test_invalid_jsonpath(self):
-        """Test invalid JSONPath raises ValueError."""
-        with pytest.raises(ValueError) as exc_info:
-            validate_jsonpath("$.invalid[")
-        assert "JSONPath" in str(exc_info.value)
+    def test_all_places_are_checked(self, config_dict):
+        """Test every place with a value is checked, and all problems are reported."""
+        config_dict["base64decode"]["source"] = "$.paylod.data"
+        config_dict["points"].append(
+            {
+                "measurement": "$.topic[7]",
+                "topic": "node/+/temperature",
+                "fields": {
+                    "simple": "$.x",
+                    "typed": {"value": "$.x", "type": "float"},
+                },
+                "tags": {"room": "$.x"},
+                "httpcontent": {"key": "$.x"},
+            }
+        )
+        problem = "JSONPath that no message contains"
+        assert find_problems(Config.model_validate(config_dict)) == [
+            f"base64decode.source: {problem}: $.paylod.data",
+            f"points.1.measurement: {problem}: $.topic[7]",
+            f"points.1.fields.simple: {problem}: $.x",
+            f"points.1.fields.typed: {problem}: $.x",
+            f"points.1.tags.room: {problem}: $.x",
+            f"points.1.httpcontent.key: {problem}",
+        ]
 
+    @pytest.mark.parametrize("password", ["=secret", "my$.secret.", "= 1 + secret"])
+    def test_password_is_not_shown(self, config_dict, password):
+        """Test a password in httpcontent does not get to the log."""
+        config_dict["points"][0]["httpcontent"] = {"password": password}
+        problems = find_problems(Config.model_validate(config_dict))
+        assert len(problems) == 1
+        assert "secret" not in problems[0]
 
-class TestValidateValueSpec:
-    """Tests for value specification validation."""
+    def test_topic_with_any_number_of_levels(self, config_dict):
+        """Test # can stand for more levels, unlike +."""
+        config_dict["points"][0]["topic"] = "node/#"
+        config_dict["points"][0]["fields"]["value"] = "$.topic[9]"
+        assert find_problems(Config.model_validate(config_dict)) == []
 
-    def test_jsonpath_spec(self):
-        """Test JSONPath specification."""
-        result = validate_value_spec("$.payload")
-        assert result is not None
+    def test_decoded_data_without_base64decode(self, config_dict):
+        """Test decoded data is reported when nothing is decoded."""
+        del config_dict["base64decode"]
+        config_dict["points"][0]["fields"]["value"] = "$.base64decoded.data.hex"
+        assert len(find_problems(Config.model_validate(config_dict))) == 1
 
-    def test_expression_spec(self):
-        """Test expression specification."""
-        result = validate_value_spec("= 32 + ($.payload * 9 / 5)")
-        assert result is not None
-
-    def test_literal_spec(self):
-        """Test literal string specification."""
-        result = validate_value_spec("static")
-        assert result == "static"
+    @pytest.mark.parametrize("source", ["$.payload", "payload.data", "$.topic[1]"])
+    def test_base64_source(self, config_dict, source):
+        """Test a source that works is not reported, also without $."""
+        config_dict["base64decode"]["source"] = source
+        assert find_problems(Config.model_validate(config_dict)) == []
 
 
 class TestCrontabRegex:
